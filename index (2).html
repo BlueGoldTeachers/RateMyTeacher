@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rate My Teachers</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700;800;900&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
+            sans: ['Figtree', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif']
+          },
+          colors: {
+            ink: '#1b2a4a',      // navy ink
+            paper: '#fbfcfe',    // notebook paper
+            rule: '#c5d8ee',     // ruled-line blue
+            bus: '#f5b800',      // school-bus yellow
+            margin: '#c93a47'    // margin-line red
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    /* Graph-paper page background */
+    body {
+      background-color: #f6f8fc;
+      background-image:
+        linear-gradient(#e6ebf3 1px, transparent 1px),
+        linear-gradient(90deg, #e6ebf3 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    /* Keyboard focus */
+    :focus-visible { outline: 3px solid #2457c5; outline-offset: 2px; }
+
+    /* Notebook-paper list used for reviews */
+    .notebook {
+      position: relative;
+      background: #fff;
+      border: 1px solid #c5d8ee;
+      border-radius: 6px;
+      padding-left: 46px;
+    }
+    .notebook::before {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 30px;
+      width: 2px;
+      background: #e9a3aa;
+    }
+    .notebook > article { padding: 16px 16px 16px 0; border-bottom: 1px solid #c5d8ee; }
+    .notebook > article:last-child { border-bottom: 0; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+
+
+  <style>
+    /* Student-oriented visual polish: presentation only; app logic is unchanged. */
+    :root {
+      --rmt-ink: #26345f;
+      --rmt-blue: #5267c9;
+      --rmt-blue-dark: #3f50a8;
+      --rmt-lilac: #eeeaff;
+      --rmt-pink: #fff0f3;
+      --rmt-yellow: #ffd66b;
+      --rmt-paper: #fff;
+      --rmt-line: #e5e8f3;
+      --rmt-muted: #68718b;
+      --rmt-shadow: 0 8px 24px rgba(42, 54, 99, .07);
+      --rmt-shadow-hover: 0 16px 34px rgba(42, 54, 99, .13);
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      color: #303955;
+      background-color: #f7f7fc;
+      background-image:
+        radial-gradient(circle at 8% 4%, rgba(255, 214, 107, .20), transparent 23rem),
+        radial-gradient(circle at 94% 18%, rgba(186, 177, 255, .19), transparent 26rem);
+      background-attachment: fixed;
+    }
+    :focus-visible { outline: 3px solid #7184ed; outline-offset: 3px; }
+
+    header {
+      background: linear-gradient(110deg, #28345f 0%, #394b91 100%) !important;
+      box-shadow: 0 4px 18px rgba(36, 48, 91, .14);
+    }
+    header > div { min-height: 68px; }
+    header a { letter-spacing: -.035em; }
+    header a svg { filter: drop-shadow(0 2px 3px rgba(0,0,0,.15)); }
+
+    main { padding-top: 3rem !important; }
+    #pageTitle { letter-spacing: -.055em; color: #26345f; }
+    #pageTitle::after {
+      content: '';
+      display: block;
+      width: 74px;
+      height: 6px;
+      margin-top: 13px;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #ffd66b, #ffb8c7);
+    }
+    #pageTitle + p { color: #626b85; line-height: 1.7; max-width: 39rem; }
+
+    #searchInput, #deptFilter, #sortSelect {
+      min-height: 50px;
+      border: 1px solid #dfe3f0 !important;
+      border-radius: 14px !important;
+      background-color: rgba(255,255,255,.94) !important;
+      color: #303955 !important;
+      box-shadow: 0 3px 10px rgba(42,54,99,.035);
+      transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+    #searchInput:focus, #deptFilter:focus, #sortSelect:focus {
+      border-color: #8492e8 !important;
+      box-shadow: 0 0 0 4px rgba(113,132,237,.13);
+      outline: none;
+    }
+    #searchInput::placeholder { color: #9aa1b5; }
+    #resultCount { color: #78809a; font-weight: 600; }
+
+    #teacherGrid { gap: 18px !important; }
+    #teacherGrid > button {
+      position: relative;
+      isolation: isolate;
+      min-height: 205px;
+      overflow: hidden;
+      border: 1px solid #e6e8f2 !important;
+      border-radius: 18px !important;
+      background: rgba(255,255,255,.96) !important;
+      padding: 22px !important;
+      box-shadow: var(--rmt-shadow);
+      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    #teacherGrid > button::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 5px;
+      background: linear-gradient(90deg, #6679d8, #b7a9ff 58%, #ffd66b);
+      opacity: .9;
+    }
+    #teacherGrid > button:hover {
+      transform: translateY(-4px);
+      border-color: #c8cef0 !important;
+      box-shadow: var(--rmt-shadow-hover);
+    }
+    #teacherGrid > button:active { transform: translateY(-1px); }
+    #teacherGrid > button h3 { color: #29365f !important; letter-spacing: -.025em; }
+    #teacherGrid > button > p { color: #7a8299 !important; margin-top: 3px; }
+    #teacherGrid > button dl { margin-top: 19px !important; }
+    #teacherGrid > button dl dt { color: #747d96 !important; }
+    #teacherGrid > button dl dd { color: #303955; }
+    #teacherGrid > button > div:last-child p {
+      border-color: #edf0f7 !important;
+      color: #69728d !important;
+      font-weight: 600;
+    }
+
+    /* Empty states and loading placeholders */
+    #teacherGrid > div {
+      border-radius: 18px !important;
+      border-color: #e5e8f3 !important;
+      box-shadow: var(--rmt-shadow);
+    }
+
+    /* Shared buttons */
+    button[class*="bg-ink"] {
+      background: linear-gradient(135deg, #5267c9, #4054ad) !important;
+      border-radius: 12px !important;
+      box-shadow: 0 5px 12px rgba(71, 88, 184, .18);
+      transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+    }
+    button[class*="bg-ink"]:hover {
+      filter: brightness(1.06);
+      box-shadow: 0 8px 18px rgba(71, 88, 184, .24);
+      transform: translateY(-1px);
+    }
+    button[class*="border-slate-400"] {
+      border-color: #d9deef !important;
+      border-radius: 12px !important;
+      background: #fff !important;
+      transition: background .16s ease, border-color .16s ease, transform .16s ease;
+    }
+    button[class*="border-slate-400"]:hover {
+      background: #f7f7ff !important;
+      border-color: #aeb8eb !important;
+    }
+
+    /* Teacher detail dialog */
+    #modalOverlay { background: rgba(30, 39, 75, .62) !important; backdrop-filter: blur(5px); }
+    #modalPanel {
+      border-radius: 22px !important;
+      background: #f8f8fd !important;
+      box-shadow: 0 24px 80px rgba(20, 28, 62, .28) !important;
+    }
+    #modalPanel > div:first-child {
+      padding: 20px 24px !important;
+      border-color: #e7e9f3 !important;
+      background: rgba(255,255,255,.96) !important;
+      backdrop-filter: blur(12px);
+    }
+    #modalTitle { color: #29365f !important; letter-spacing: -.035em; }
+    #modalPanel > div:nth-child(2) { padding: 24px !important; }
+    #modalPanel h3 { color: #29365f !important; letter-spacing: -.025em; }
+    #modalStats > dl {
+      border: 1px solid #e5e8f3 !important;
+      border-radius: 17px !important;
+      background: #fff !important;
+      padding: 19px !important;
+      box-shadow: 0 5px 16px rgba(42,54,99,.045);
+    }
+    #modalStats dt, #modalStats dd.text-sm { color: #77809a !important; }
+    #modalStats .font-display { color: #29365f !important; }
+
+    /* Reviews: clean cards instead of notebook paper */
+    .notebook {
+      padding: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+    }
+    .notebook::before { display: none !important; }
+    .notebook > article {
+      margin-bottom: 12px;
+      padding: 18px !important;
+      border: 1px solid #e6e9f3 !important;
+      border-radius: 15px;
+      background: #fff;
+      box-shadow: 0 4px 13px rgba(42,54,99,.04);
+    }
+    .notebook > article:last-child { border-bottom: 1px solid #e6e9f3 !important; }
+    .notebook h4 { color: #34416d !important; }
+    .notebook article > p { color: #4d5671 !important; line-height: 1.7; }
+
+    /* Review form */
+    #modalFormSection > div:first-of-type {
+      border: 1px solid #f4e4ad !important;
+      border-left: 4px solid #f0c65a !important;
+      border-radius: 12px;
+      background: #fff9e8 !important;
+    }
+    #reviewForm {
+      border: 1px solid #e5e8f3 !important;
+      border-radius: 18px !important;
+      padding: 22px !important;
+      box-shadow: 0 6px 20px rgba(42,54,99,.045);
+    }
+    #reviewForm label, #reviewForm legend { color: #34416d !important; }
+    #reviewForm input, #reviewForm textarea {
+      border: 1px solid #dfe3f0 !important;
+      border-radius: 11px !important;
+      background: #fcfcff !important;
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    #reviewForm input:focus, #reviewForm textarea:focus {
+      border-color: #8492e8 !important;
+      box-shadow: 0 0 0 4px rgba(113,132,237,.12);
+      outline: none;
+    }
+    #reviewForm [data-picker="overall"] button { transition: transform .15s ease, color .15s ease; }
+    #reviewForm [data-picker="overall"] button:hover { transform: scale(1.13); }
+    #reviewForm [data-picker="difficulty"] button { border-radius: 10px !important; transition: all .15s ease; }
+    #reviewForm p, #reviewForm span { color: #78809a; }
+    #reviewForm button[type="submit"] { padding: 11px 20px; }
+
+    footer { color: #8990a5 !important; }
+
+    @media (max-width: 640px) {
+      main { padding-top: 2rem !important; }
+      #pageTitle { font-size: 2.45rem !important; }
+      #teacherGrid > button { min-height: 190px; padding: 19px !important; }
+      #modalPanel { border-radius: 20px 20px 0 0 !important; }
+      #modalPanel > div:nth-child(2) { padding: 18px !important; }
+      #reviewForm { padding: 17px !important; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      #teacherGrid > button, button, input, select, textarea { transition: none !important; }
+    }
+  </style>
+
+
+  <style>
+    /* Bolder student-oriented refresh: brighter palette, new typography, and a framed page. */
+    :root {
+      --rmt-ink: #29205f;
+      --rmt-blue: #5145e5;
+      --rmt-blue-dark: #3d31c7;
+      --rmt-coral: #ff6b78;
+      --rmt-aqua: #29c7c9;
+      --rmt-yellow: #ffd84d;
+      --rmt-lilac: #eeeaff;
+      --rmt-shadow: 0 12px 30px rgba(67, 55, 157, .10);
+      --rmt-shadow-hover: 0 18px 38px rgba(67, 55, 157, .17);
+    }
+
+    body, input, select, textarea, button { font-family: 'Nunito Sans', system-ui, sans-serif !important; }
+    h1, h2, h3, h4, .font-display { font-family: 'Outfit', system-ui, sans-serif !important; }
+
+    body {
+      position: relative;
+      overflow-x: hidden;
+      background-color: #f2f0ff !important;
+      background-image:
+        radial-gradient(ellipse at 3% 10%, rgba(255, 107, 120, .24), transparent 25rem),
+        radial-gradient(ellipse at 96% 13%, rgba(41, 199, 201, .22), transparent 27rem),
+        radial-gradient(ellipse at 80% 90%, rgba(255, 216, 77, .20), transparent 24rem),
+        linear-gradient(135deg, #f8f6ff 0%, #f0f7ff 52%, #fff5f5 100%) !important;
+      background-attachment: fixed;
+    }
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: 50%;
+      filter: blur(1px);
+    }
+    body::before {
+      width: 230px; height: 230px; left: -105px; top: 42%;
+      background: rgba(255, 107, 120, .12);
+      border: 22px solid rgba(255,255,255,.28);
+    }
+    body::after {
+      width: 300px; height: 300px; right: -145px; top: 58%;
+      background: rgba(81, 69, 229, .09);
+      border: 28px solid rgba(255,255,255,.24);
+    }
+
+    header {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(112deg, #4338ca 0%, #6556ed 48%, #a34bd6 100%) !important;
+      box-shadow: 0 8px 26px rgba(71, 56, 190, .24) !important;
+    }
+    header::after {
+      content: '';
+      position: absolute;
+      width: 240px; height: 140px;
+      right: 8%; top: -85px;
+      border: 2px solid rgba(255,255,255,.16);
+      border-radius: 48% 52% 60% 40%;
+      transform: rotate(-18deg);
+      box-shadow: 0 0 0 18px rgba(255,255,255,.045), 0 0 0 38px rgba(255,255,255,.035);
+      pointer-events: none;
+    }
+    header a { position: relative; z-index: 1; font-size: 1.35rem !important; }
+    header a svg { width: 27px; height: 27px; }
+
+    main {
+      position: relative;
+      z-index: 0;
+      margin-top: 34px !important;
+      margin-bottom: 28px !important;
+      padding: 42px 38px 46px !important;
+      border: 1px solid rgba(255,255,255,.9);
+      border-radius: 30px;
+      background: rgba(255,255,255,.78);
+      box-shadow: 0 22px 65px rgba(67, 55, 157, .10), inset 0 1px 0 #fff;
+      backdrop-filter: blur(14px);
+    }
+    main::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: inherit;
+      padding: 2px;
+      background: linear-gradient(130deg, rgba(255,107,120,.55), rgba(81,69,229,.35), rgba(41,199,201,.55));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+    #pageTitle {
+      color: #33278c !important;
+      font-size: clamp(2.7rem, 5vw, 3.7rem) !important;
+      line-height: 1.04 !important;
+      letter-spacing: -.045em !important;
+    }
+    #pageTitle::after {
+      width: 104px !important;
+      height: 8px !important;
+      margin-top: 17px !important;
+      background: linear-gradient(90deg, #ff6b78 0%, #ffd84d 48%, #29c7c9 100%) !important;
+    }
+    #pageTitle + p { color: #66618b !important; font-size: 1.08rem !important; }
+
+    #searchInput, #deptFilter, #sortSelect {
+      min-height: 54px !important;
+      border: 1.5px solid #e1ddff !important;
+      border-radius: 16px !important;
+      background: #fff !important;
+      box-shadow: 0 5px 16px rgba(79, 65, 180, .07) !important;
+      font-weight: 700;
+    }
+    #searchInput:focus, #deptFilter:focus, #sortSelect:focus {
+      border-color: #7165ed !important;
+      box-shadow: 0 0 0 4px rgba(113,101,237,.16) !important;
+    }
+    #searchInput::placeholder { color: #aaa5c7 !important; }
+    #resultCount { color: #77719c !important; font-weight: 800 !important; }
+
+    #teacherGrid > button {
+      border: 1px solid #e8e4ff !important;
+      border-radius: 21px !important;
+      background: linear-gradient(155deg, #fff 0%, #fff 72%, #fbfaff 100%) !important;
+      box-shadow: 0 10px 26px rgba(67,55,157,.09) !important;
+      padding: 23px !important;
+    }
+    #teacherGrid > button::before {
+      height: 7px !important;
+      background: linear-gradient(90deg, #5145e5, #a45be0 42%, #ff7184 76%, #ffd84d) !important;
+    }
+    #teacherGrid > button:nth-child(3n + 2)::before { background: linear-gradient(90deg, #20bfc2, #5bd7c6, #ffd84d) !important; }
+    #teacherGrid > button:nth-child(3n + 3)::before { background: linear-gradient(90deg, #ff7184, #ff9b77, #ffd84d) !important; }
+    #teacherGrid > button:hover {
+      border-color: #c9c1ff !important;
+      box-shadow: 0 18px 38px rgba(67,55,157,.16) !important;
+    }
+    #teacherGrid > button h3 { color: #352b91 !important; font-size: 1.35rem !important; }
+    #teacherGrid > button > p { color: #817ba3 !important; font-weight: 700; }
+    #teacherGrid > button dl dt { color: #817ba3 !important; font-weight: 700; }
+    #teacherGrid > button dl dd span:last-child { color: #382f8f !important; }
+    #teacherGrid > button > div:last-child p { border-color: #eeeaff !important; color: #77719c !important; }
+
+    button[class*="bg-ink"] {
+      background: linear-gradient(115deg, #5145e5, #7953df) !important;
+      border-radius: 13px !important;
+      box-shadow: 0 7px 17px rgba(81,69,229,.24) !important;
+      font-weight: 900 !important;
+    }
+    button[class*="bg-ink"]:hover { filter: saturate(1.16) brightness(1.05); }
+    button[class*="border-slate-400"] {
+      border: 1.5px solid #dcd6ff !important;
+      border-radius: 13px !important;
+      color: #5145c5 !important;
+      font-weight: 800 !important;
+    }
+    button[class*="border-slate-400"]:hover { background: #f5f2ff !important; border-color: #aaa0f7 !important; }
+
+    #modalOverlay { background: rgba(40, 30, 105, .65) !important; }
+    #modalPanel { border: 1px solid rgba(255,255,255,.8); background: #f8f7ff !important; }
+    #modalPanel > div:first-child { border-bottom: 1px solid #e8e3ff !important; }
+    #modalTitle, #modalPanel h3 { color: #352b91 !important; }
+    #modalStats > dl { border-color: #e5e0ff !important; border-radius: 19px !important; }
+    .notebook > article { border-color: #e8e3ff !important; border-radius: 17px !important; }
+    .notebook h4 { color: #4438a8 !important; }
+    #reviewForm { border-color: #e4dfff !important; border-radius: 20px !important; }
+    #reviewForm label, #reviewForm legend { color: #4438a8 !important; font-weight: 900 !important; }
+    #reviewForm input, #reviewForm textarea { border-color: #ded8ff !important; border-radius: 13px !important; }
+    #modalFormSection > div:first-of-type {
+      border: 1px solid #ffe3a1 !important;
+      border-left: 5px solid #ffc83d !important;
+      border-radius: 14px !important;
+      background: #fff9e6 !important;
+    }
+
+    footer {
+      padding: 0 18px 34px !important;
+      color: #77719c !important;
+      text-align: center;
+      font-weight: 700;
+    }
+
+    @media (max-width: 640px) {
+      main { margin: 18px 12px 20px !important; padding: 28px 18px 32px !important; border-radius: 23px; }
+      #pageTitle { font-size: 2.55rem !important; }
+      #teacherGrid > button { border-radius: 18px !important; }
+    }
+  </style>
+
+
+  <style>
+    :root {
+      --hero-ink: #111111;
+      --hero-green: #214f43;
+      --hero-paper: #fffaf2;
+      --hero-line: rgba(32, 52, 45, .075);
+      --hero-yellow: #ffd84d;
+      --hero-blue: #a9dcf5;
+      --hero-pink: #f5b1cf;
+    }
+    html { scroll-behavior: smooth; scroll-padding-top: 92px; }
+    body, input, select, textarea, button { font-family: 'Nunito Sans', Arial, sans-serif !important; }
+    body {
+      color: var(--hero-ink) !important;
+      background: #fffaf3 !important;
+      background-image: none !important;
+    }
+    body::before, body::after { display: none !important; }
+    .site-header {
+      position: relative; z-index: 20; margin: 3px 4px 0;
+      background: #111 !important; color: white; border-radius: 20px 20px 0 0;
+      box-shadow: none !important; overflow: visible;
+    }
+    .site-header::after { display: none !important; }
+    .nav-shell {
+      max-width: 1440px; min-height: 88px; margin: 0 auto; padding: 0 38px;
+      display: flex; align-items: center; justify-content: space-between; gap: 28px;
+    }
+    .brand-mark { display: inline-flex; align-items: center; gap: 11px; color: white !important; text-decoration: none; font-size: 19px !important; font-weight: 800; letter-spacing: -.7px !important; white-space: nowrap; }
+    .brand-mark strong { color: var(--hero-yellow); }
+    .brand-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: #111; background: var(--hero-yellow); font: 900 22px 'Outfit', sans-serif; transform: rotate(-5deg); }
+    .top-nav { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+    .nav-link, .nav-cta, .mobile-cta {
+      display: inline-flex; align-items: center; justify-content: center; gap: 15px;
+      min-height: 46px; padding: 0 22px; border: 1px solid rgba(255,255,255,.12);
+      border-radius: 999px; color: #f7f7f4 !important; text-decoration: none;
+      font-size: 14px; font-weight: 800; letter-spacing: -.1px; white-space: nowrap;
+      background: rgba(255,255,255,.035); transition: .2s ease;
+    }
+    .nav-link:hover { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.28); }
+    .nav-cta { background: #fffdf7; color: #111 !important; border-color: #fffdf7; padding: 0 25px; }
+    .nav-cta:hover { transform: translateY(-2px); background: var(--hero-yellow); border-color: var(--hero-yellow); }
+    .mobile-cta { display: none; }
+    .site-main { max-width: none !important; width: auto; margin: 0 4px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--hero-paper) !important; box-shadow: none !important; backdrop-filter: none !important; overflow: hidden; }
+    .site-main::before { display: none !important; }
+    .hero {
+      min-height: 710px; position: relative; isolation: isolate; overflow: hidden;
+      display: grid; place-items: center; padding: 90px 24px 100px;
+      background: linear-gradient(180deg, #fff 0%, #fffaf2 63%, #fff4e8 100%);
+    }
+    .hero-grid {
+      position: absolute; z-index: -1; inset: 0; opacity: .78; pointer-events: none;
+      background-image: linear-gradient(to right, var(--hero-line) 1px, transparent 1px), linear-gradient(to bottom, var(--hero-line) 1px, transparent 1px);
+      background-size: 84px 84px; mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,.8) 60%, transparent 100%);
+    }
+    .hero-content { width: min(820px, 100%); text-align: center; position: relative; z-index: 3; margin-top: -8px; }
+    .trust-pill {
+      display: inline-flex; align-items: center; gap: 12px; padding: 9px 20px 9px 10px;
+      border: 1px solid #e8e5dc; border-radius: 999px; background: rgba(255,255,250,.9);
+      box-shadow: 0 4px 18px rgba(35,50,40,.055); color: #315448; font-size: 13px; font-weight: 800;
+      margin-bottom: 30px;
+    }
+    .trust-dots { display: flex; padding-left: 2px; }
+    .trust-dots i { width: 31px; height: 31px; margin-left: -3px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: #214f43; color: #fff; font-style: normal; font-size: 11px; font-weight: 900; }
+    .trust-dots i:nth-child(2) { background: #e7a84a; color: #241b0b; }
+    .trust-dots i:nth-child(3) { background: #8dbed1; color: #132c36; }
+    .eyebrow, .section-kicker { color: #477363; font-size: 11px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; }
+    .eyebrow { margin: 0 0 12px; }
+    #pageTitle {
+      margin: 0 auto !important; color: #101010 !important; font-family: 'Outfit', sans-serif !important;
+      font-size: clamp(42px, 5.2vw, 70px) !important; font-weight: 800 !important;
+      line-height: .99 !important; letter-spacing: -3.7px !important;
+    }
+    #pageTitle::after { display: none !important; }
+    #pageTitle span { color: #565650; }
+    .hero-copy { max-width: 650px; margin: 27px auto 0; color: #285447; font-size: clamp(16px, 1.45vw, 21px); line-height: 1.55; font-weight: 600; }
+    .hero-actions { display: flex; justify-content: center; align-items: center; gap: 17px; margin-top: 31px; }
+    .hero-search { width: 58px; height: 58px; display: grid; place-items: center; border: 1px solid #e5e2d9; border-radius: 50%; color: #263c35; background: rgba(255,255,255,.76); box-shadow: 0 3px 12px rgba(30,40,30,.05); text-decoration: none; transition: .2s ease; }
+    .hero-search:hover { transform: translateY(-3px); background: #fff; }
+    .hero-button { min-height: 58px; padding: 0 32px; display: inline-flex; align-items: center; justify-content: center; gap: 22px; border-radius: 999px; background: #111; color: #fff !important; text-decoration: none; font-size: 16px; font-weight: 900; box-shadow: 0 7px 18px rgba(0,0,0,.12); transition: .2s ease; }
+    .hero-button:hover { background: #285447; transform: translateY(-3px); }
+    .hero-button span, .nav-cta span { font-size: 22px; line-height: 1; }
+    .hero-footnote { margin-top: 20px; color: #7b817a; font-size: 12px; font-weight: 700; }
+    .footnote-check { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-right: 5px; border-radius: 50%; color: #fff; background: #3c806b; font-size: 11px; }
+    .floating-note {
+      position: absolute; z-index: 2; width: 190px; min-height: 122px; padding: 17px 17px 18px;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+      border: 1.5px solid rgba(30,30,30,.8); border-radius: 18px; color: #161616;
+      box-shadow: 0 13px 24px rgba(37,37,37,.10); transform: rotate(-7deg);
+    }
+    .floating-note strong { font-family: 'Outfit', sans-serif; font-size: 16px; line-height: 1.12; }
+    .floating-note > span:last-child { font-size: 12px; line-height: 1.3; opacity: .8; }
+    .note-symbol { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; margin-bottom: 5px; font-size: 19px; }
+    .symbol-yellow { background: #fff0a7; }
+    .symbol-blue { background: #d5efff; }
+    .symbol-pink { background: #ffe0ed; }
+    .note-left-top { left: 5.2%; top: 11%; background: #ffdf54; transform: rotate(-8deg); }
+    .note-left-bottom { left: 8%; bottom: 12%; background: #a9dcf5; transform: rotate(7deg); }
+    .note-right-top { right: 5.2%; top: 12%; background: #f5b1cf; transform: rotate(8deg); }
+    .note-right-bottom { right: 8%; bottom: 11%; background: #ffdf54; transform: rotate(-7deg); }
+    .how-strip { max-width: 1160px; margin: 0 auto; padding: 45px 32px 52px; display: grid; grid-template-columns: repeat(3,1fr); gap: 24px; border-bottom: 1px solid #e9e5dc; }
+    .how-strip > div { padding: 8px 20px; border-left: 1px solid #e6e0d4; }
+    .step-number { display: block; margin-bottom: 11px; color: #a5a093; font: 800 12px 'Outfit', sans-serif; letter-spacing: 1.5px; }
+    .how-strip strong { color: #172b24; font: 800 20px 'Outfit', sans-serif; }
+    .how-strip p { margin: 6px 0 0; color: #73796f; font-size: 14px; }
+    .browse-section { max-width: 1160px; margin: 0 auto; padding: 82px 32px 96px; }
+    .browse-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
+    .section-kicker { margin: 0 0 10px; }
+    #browseTitle { margin: 0; color: #111; font: 800 clamp(34px,4vw,48px)/1 'Outfit', sans-serif; letter-spacing: -1.8px; }
+    .browse-copy { margin: 12px 0 0; color: #6c746e; font-size: 16px; }
+    .directory-tag { padding: 10px 15px; border: 1px solid #e7e1d6; border-radius: 999px; color: #577064; background: #fffdf8; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .search-panel { display: grid; grid-template-columns: minmax(0,1fr) 220px 190px; gap: 12px; padding: 15px; border: 1px solid #e8e2d8; border-radius: 20px; background: #fff; box-shadow: 0 8px 24px rgba(50,45,35,.045); }
+    .search-field-wrap { position: relative; }
+    .search-field-icon { position: absolute; left: 17px; top: 50%; transform: translateY(-50%); color: #8b9289; pointer-events: none; }
+    #searchInput, #deptFilter, #sortSelect { width: 100%; min-height: 52px !important; border: 1px solid #e7e5df !important; border-radius: 12px !important; background: #fff !important; color: #202c26 !important; padding: 0 15px !important; font-size: 14px; font-weight: 700; box-shadow: none !important; }
+    #searchInput { padding-left: 49px !important; }
+    #searchInput::placeholder { color: #a0a59e !important; }
+    #searchInput:focus, #deptFilter:focus, #sortSelect:focus { outline: 2px solid rgba(47,112,91,.2) !important; border-color: #61917d !important; }
+    .result-count { min-height: 22px; margin: 20px 3px 13px; color: #858b82; font-size: 13px; font-weight: 700; }
+    .teacher-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }
+    #teacherGrid > button { min-height: 210px; border: 1px solid #e9e4da !important; border-radius: 17px !important; background: #fff !important; padding: 23px !important; box-shadow: 0 6px 20px rgba(43,48,38,.045) !important; }
+    #teacherGrid > button::before { height: 4px !important; background: #e6bd45 !important; }
+    #teacherGrid > button:nth-child(3n + 2)::before { background: #91c8dc !important; }
+    #teacherGrid > button:nth-child(3n + 3)::before { background: #e8a8c2 !important; }
+    #teacherGrid > button h3 { color: #1d3028 !important; font-size: 21px !important; }
+    #teacherGrid > button > p, #teacherGrid > button dl dt, #teacherGrid > button > div:last-child p { color: #7c857b !important; }
+    #teacherGrid > button dl dd span:last-child { color: #234f41 !important; }
+    #teacherGrid > button:hover { transform: translateY(-4px); box-shadow: 0 15px 32px rgba(43,48,38,.10) !important; border-color: #c9d9ce !important; }
+    #teacherGrid > div { border-radius: 16px !important; border-color: #e9e4da !important; }
+    button[class*="bg-ink"] { background: #234f41 !important; border-radius: 11px !important; box-shadow: none !important; }
+    button[class*="bg-ink"]:hover { background: #173c30 !important; }
+    button[class*="border-slate-400"] { border-color: #d9ddd5 !important; border-radius: 11px !important; color: #315a4b !important; }
+    #modalOverlay { background: rgba(15,29,23,.68) !important; }
+    #modalPanel { border-radius: 20px !important; background: #fffdf8 !important; }
+    #modalTitle, #modalPanel h3 { color: #1c392d !important; }
+    #modalStats > dl, .notebook > article, #reviewForm { border-color: #e8e3d9 !important; }
+    .notebook > article { border-radius: 14px !important; }
+    #reviewForm input, #reviewForm textarea { border-color: #e3e2db !important; }
+    .site-footer { max-width: 1160px; margin: 0 auto; padding: 28px 32px 45px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid #e9e5dc; color: #858b82; font-size: 12px; }
+    .site-footer p { margin: 0; }
+    .footer-brand { color: #1c3027; font-size: 15px; font-weight: 900; }
+    .footer-brand strong { color: #c69e22; }
+    @media (max-width: 1050px) {
+      .nav-shell { padding: 0 24px; }
+      .nav-link { padding: 0 14px; }
+      .floating-note { width: 160px; min-height: 110px; padding: 14px; }
+      .note-left-top { left: 2%; } .note-right-top { right: 2%; }
+      .note-left-bottom { left: 4%; } .note-right-bottom { right: 4%; }
+    }
+    @media (max-width: 760px) {
+      .site-header { margin: 0; border-radius: 0; }
+      .nav-shell { min-height: 72px; padding: 0 18px; }
+      .top-nav { display: none; } .mobile-cta { display: inline-flex; min-height: 42px; padding: 0 17px; }
+      .hero { min-height: 680px; padding: 72px 22px 80px; }
+      .hero-content { margin-top: 0; }
+      #pageTitle { font-size: clamp(39px, 9vw, 58px) !important; letter-spacing: -2.4px !important; }
+      .hero-copy { font-size: 16px; }
+      .floating-note { width: 130px; min-height: 94px; padding: 10px; border-radius: 13px; }
+      .floating-note strong { font-size: 13px; }
+      .floating-note > span:last-child { font-size: 10px; }
+      .note-symbol { width: 27px; height: 27px; font-size: 15px; margin-bottom: 2px; }
+      .note-left-top { top: 4%; left: 3%; } .note-right-top { top: 4%; right: 3%; }
+      .note-left-bottom { bottom: 3%; left: 3%; } .note-right-bottom { bottom: 3%; right: 3%; }
+      .trust-pill { margin-bottom: 22px; font-size: 11px; padding-right: 12px; }
+      .how-strip { padding: 30px 18px; gap: 8px; }
+      .how-strip > div { padding: 5px 10px; }
+      .how-strip strong { font-size: 16px; } .how-strip p { font-size: 12px; }
+      .browse-section { padding: 58px 18px 70px; }
+      .browse-heading { align-items: flex-start; flex-direction: column; }
+      .directory-tag { white-space: normal; }
+      .search-panel { grid-template-columns: 1fr; padding: 12px; }
+      .teacher-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .site-footer { padding: 24px 18px 35px; align-items: flex-start; flex-direction: column; }
+    }
+    @media (max-width: 480px) {
+      .hero { min-height: 650px; padding-left: 15px; padding-right: 15px; }
+      .floating-note { width: 108px; min-height: 82px; padding: 8px; }
+      .floating-note strong { font-size: 11px; }
+      .floating-note > span:last-child { font-size: 9px; }
+      .note-symbol { width: 23px; height: 23px; }
+      .hero-content { padding: 0 4px; }
+      .trust-pill { max-width: 100%; gap: 7px; font-size: 10px; }
+      .trust-dots i { width: 26px; height: 26px; }
+      #pageTitle { font-size: 38px !important; }
+      .hero-copy { font-size: 14px; line-height: 1.5; }
+      .hero-actions { gap: 11px; }
+      .hero-search { width: 52px; height: 52px; }
+      .hero-button { min-height: 52px; padding: 0 20px; font-size: 14px; }
+      .how-strip { grid-template-columns: 1fr; gap: 14px; }
+      .how-strip > div { border-left: 2px solid #e6e0d4; }
+      .teacher-grid { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; }
+    }
+
+    /* School year and grade dropdowns in the review form: match the other fields */
+    #reviewForm select {
+      border: 1px solid #e3e2db !important;
+      border-radius: 11px !important;
+      background-color: #fcfcff !important;
+      color: #303955;
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    #reviewForm select:focus {
+      border-color: #5c8f7a !important;
+      box-shadow: 0 0 0 4px rgba(35,79,65,.12);
+      outline: none;
+    }
+  </style>
+
+</head>
+
+<body class="min-h-screen font-sans text-slate-800 antialiased">
+
+  <header class="site-header">
+    <div class="nav-shell">
+      <a href="./" class="brand-mark" aria-label="Rate My Teachers home">
+        <span class="brand-icon">R</span>
+        <span>rate my <strong>teachers</strong></span>
+      </a>
+      <nav class="top-nav" aria-label="Main navigation">
+        <a class="nav-link" href="#browseTeachers">Browse teachers</a>
+        <a class="nav-link" href="#howItWorks">How it works</a>
+        <a class="nav-cta" href="#browseTeachers">Find a teacher <span aria-hidden="true">→</span></a>
+      </nav>
+      <a class="mobile-cta" href="#browseTeachers">Browse <span aria-hidden="true">→</span></a>
+    </div>
+  </header>
+
+  <main class="site-main">
+    <section class="hero" aria-labelledby="pageTitle">
+      <div class="hero-grid" aria-hidden="true"></div>
+      <div class="floating-note note-left-top">
+        <span class="note-symbol symbol-yellow">★</span>
+        <strong>Know before you enroll</strong>
+        <span>Real student perspectives</span>
+      </div>
+      <div class="floating-note note-left-bottom">
+        <span class="note-symbol symbol-blue">✎</span>
+        <strong>Share your experience</strong>
+        <span>Help the next student</span>
+      </div>
+      <div class="floating-note note-right-top">
+        <span class="note-symbol symbol-pink">♡</span>
+        <strong>Find your fit</strong>
+        <span>Compare classes and teachers</span>
+      </div>
+      <div class="floating-note note-right-bottom">
+        <span class="note-symbol symbol-yellow">✦</span>
+        <strong>Student-powered</strong>
+        <span>Built around honest feedback</span>
+      </div>
+
+      <div class="hero-content">
+        <div class="trust-pill"><span class="trust-dots"><i>R</i><i>M</i><i>T</i></span><span>Made for students, powered by student voices</span></div>
+        <p class="eyebrow">A better way to choose your classes</p>
+        <h1 id="pageTitle">The right teacher<br><span>makes all the difference.</span></h1>
+        <p class="hero-copy">Get a feel for a class before you walk into it. Explore student reviews, compare experiences, and find the teachers who are the right fit for you.</p>
+        <div class="hero-actions">
+          <a class="hero-search" href="#searchInput" aria-label="Jump to teacher search"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></a>
+          <a class="hero-button" href="#browseTeachers">Browse teachers <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="hero-footnote"><span class="footnote-check">✓</span> Reviews are checked by an admin before they appear.</div>
+      </div>
+    </section>
+
+    <section id="howItWorks" class="how-strip" aria-label="How it works">
+      <div><span class="step-number">01</span><strong>Search</strong><p>Find a teacher by name or department.</p></div>
+      <div><span class="step-number">02</span><strong>Compare</strong><p>Read student feedback and class ratings.</p></div>
+      <div><span class="step-number">03</span><strong>Contribute</strong><p>Share a thoughtful review for others.</p></div>
+    </section>
+
+    <section id="browseTeachers" class="browse-section" aria-labelledby="browseTitle">
+      <div class="browse-heading">
+        <div>
+          <p class="section-kicker">THE TEACHER DIRECTORY</p>
+          <h2 id="browseTitle">Find your teacher.</h2>
+          <p class="browse-copy">Search the directory and see what students have to say.</p>
+        </div>
+        <span class="directory-tag">Student reviews · Real experiences</span>
+      </div>
+
+      <noscript>
+        <p class="rounded-md border border-red-200 bg-white p-4 text-red-700">This site needs JavaScript turned on to work.</p>
+      </noscript>
+
+      <div id="configBanner" class="mb-6 hidden rounded-xl border-l-4 border-red-400 bg-white p-4 text-sm text-slate-800">
+        <p class="font-semibold text-ink">Supabase isn't connected yet.</p>
+        <p class="mt-1">Open this file, find <code class="rounded bg-slate-100 px-1">SUPABASE_URL</code> and <code class="rounded bg-slate-100 px-1">SUPABASE_ANON_KEY</code> at the top of the <code class="rounded bg-slate-100 px-1">&lt;script&gt;</code> tag, and paste in your project's values.</p>
+      </div>
+
+      <div class="search-panel">
+        <div class="search-field-wrap">
+          <svg class="search-field-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="searchInput" type="search" autocomplete="off" aria-label="Search teachers by name" placeholder="Search by teacher name">
+        </div>
+        <select id="deptFilter" aria-label="Filter by department">
+          <option value="">All departments</option>
+        </select>
+        <select id="sortSelect" aria-label="Sort teachers">
+          <option value="name">Name, A to Z</option>
+          <option value="rating">Highest rated</option>
+          <option value="reviews">Most reviews</option>
+        </select>
+      </div>
+
+      <p id="resultCount" class="result-count" aria-live="polite"></p>
+      <div id="teacherGrid" class="teacher-grid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span class="footer-brand">rate my <strong>teachers</strong></span>
+    <p>Reviews are opinions from students and are not written or endorsed by the school.</p>
+  </footer>
+
+  <div id="modalRoot"></div>
+
+  <script>
+    // =====================================================================
+    //  YOUR SUPABASE KEYS (already filled in)
+    //  To change them later: Supabase dashboard → Project Settings → API
+    // =====================================================================
+
+    // Your Supabase Project URL (paste a different one between the quotes to switch projects).
+    const SUPABASE_URL = 'https://poqobftcnlqmqlwabvfq.supabase.co';
+
+    // Your public "publishable" (or legacy "anon") key. It is safe to put in a web page.
+    // NEVER paste the "service_role" / "secret" key here.
+    const SUPABASE_ANON_KEY = 'sb_publishable_8FTQJgXEzP22aSfNO5yS-A_JjWsTzAG';
+
+    // =====================================================================
+    //  App code (nothing below needs to be edited)
+    // =====================================================================
+    (() => {
+      'use strict';
+
+      const IS_CONFIGURED =
+        SUPABASE_URL.trim() !== '' && SUPABASE_ANON_KEY.trim() !== '' &&
+        !SUPABASE_URL.includes('PASTE_') && !SUPABASE_ANON_KEY.includes('PASTE_');
+
+      // The public site never signs anyone in: it always talks to Supabase as an anonymous visitor.
+      const sb = (IS_CONFIGURED && window.supabase)
+        ? window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim(), {
+            auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+          })
+        : null;
+
+      const COOLDOWN_MS = 30000; // minimum time between review submissions from one browser
+
+      // Choices for the review form (these must match the checks in schema.sql)
+      const SCHOOL_YEARS = ['22-23', '23-24', '24-25', '25-26', '26-27'];
+      const GRADES = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'F'];
+
+      // ---------- Shared class strings ----------
+      const BTN = 'inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50';
+      const BTN_PRIMARY = BTN + ' bg-ink text-white hover:bg-[#26396a]';
+      const BTN_SECONDARY = BTN + ' border border-slate-400 bg-white text-ink hover:border-ink';
+      const INPUT = 'w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-ink placeholder:text-slate-400';
+
+      // ---------- State ----------
+      const state = {
+        teachers: [],
+        stats: new Map(),            // teacher_id -> { count, overall (sum), difficulty (sum) }
+        search: '', dept: '', sort: 'name',
+        loading: true, loadError: null,
+        modal: null                  // { teacher, reviews, error, form: { overall, difficulty } }
+      };
+      let lastFocus = null;
+
+      // ---------- Helpers ----------
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+      const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+      const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      const fmtDate = (iso) => {
+        try { return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
+        catch (_) { return ''; }
+      };
+
+      // Fetch every row of a query, 1000 at a time (Supabase returns at most 1000 rows per request).
+      async function fetchAll(buildQuery) {
+        const pageSize = 1000;
+        const out = [];
+        for (let from = 0; ; from += pageSize) {
+          const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+          if (error) throw error;
+          out.push(...data);
+          if (data.length < pageSize) break;
+        }
+        return out;
+      }
+
+      function statsFor(teacherId) {
+        const s = state.stats.get(teacherId);
+        if (!s || !s.count) return { count: 0, overall: 0, difficulty: 0 };
+        return { count: s.count, overall: s.overall / s.count, difficulty: s.difficulty / s.count };
+      }
+
+      function difficultyWord(v) {
+        if (v < 2.2) return 'Easy';
+        if (v < 3.4) return 'Moderate';
+        if (v < 4.3) return 'Hard';
+        return 'Very hard';
+      }
+
+      // ---------- Small UI pieces ----------
+      function stars(value, sizeClass = 'text-lg') {
+        const v = Math.max(0, Math.min(5, Number(value) || 0));
+        return `<span class="relative inline-block whitespace-nowrap leading-none ${sizeClass}" role="img" aria-label="${v.toFixed(1)} out of 5 stars">` +
+          `<span class="text-slate-300" aria-hidden="true">★★★★★</span>` +
+          `<span class="absolute left-0 top-0 overflow-hidden whitespace-nowrap text-bus" style="width:${(v / 5) * 100}%" aria-hidden="true">★★★★★</span></span>`;
+      }
+
+      function meter(value) {
+        const v = Number(value) || 0;
+        const filled = Math.round(v);
+        let blocks = '';
+        for (let i = 1; i <= 5; i++) {
+          blocks += `<span class="h-2.5 w-5 rounded-sm ${i <= filled ? 'bg-ink' : 'bg-slate-200'}"></span>`;
+        }
+        return `<span class="inline-flex gap-0.5" role="img" aria-label="Difficulty ${v.toFixed(1)} out of 5">${blocks}</span>`;
+      }
+
+      function messageBox(title, body, actionHtml = '') {
+        return `<div class="col-span-full rounded-md border border-rule bg-white p-6">
+          <p class="font-display text-lg font-bold text-ink">${esc(title)}</p>
+          ${body ? `<p class="mt-1 max-w-xl text-slate-700">${body}</p>` : ''}
+          ${actionHtml ? `<div class="mt-4">${actionHtml}</div>` : ''}
+        </div>`;
+      }
+
+      // ---------- Data loading ----------
+      async function loadData() {
+        if (!sb) return;
+        state.loading = true;
+        state.loadError = null;
+        renderGrid();
+        try {
+          const [teachers, reviews] = await Promise.all([
+            fetchAll(() => sb.from('teachers').select('id, name, department, created_at').order('name').order('id')),
+            fetchAll(() => sb.from('reviews').select('teacher_id, overall_rating, difficulty_rating').eq('status', 'approved').order('id'))
+          ]);
+          const stats = new Map();
+          for (const r of reviews) {
+            const s = stats.get(r.teacher_id) || { count: 0, overall: 0, difficulty: 0 };
+            s.count += 1;
+            s.overall += r.overall_rating;
+            s.difficulty += r.difficulty_rating;
+            stats.set(r.teacher_id, s);
+          }
+          state.teachers = teachers;
+          state.stats = stats;
+        } catch (err) {
+          state.loadError = (err && err.message) || 'Something went wrong while loading teachers.';
+        }
+        state.loading = false;
+        renderDeptOptions();
+        renderGrid();
+      }
+
+      // ---------- Teachers grid ----------
+      function renderDeptOptions() {
+        const sel = $('#deptFilter');
+        const depts = [...new Set(state.teachers.map((t) => t.department))].sort((a, b) => a.localeCompare(b));
+        sel.innerHTML = '<option value="">All departments</option>' +
+          depts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+        sel.value = depts.includes(state.dept) ? state.dept : '';
+        state.dept = sel.value;
+      }
+
+      function visibleTeachers() {
+        const q = state.search.trim().toLowerCase();
+        const list = state.teachers.filter((t) =>
+          (!q || t.name.toLowerCase().includes(q)) && (!state.dept || t.department === state.dept));
+        const byName = (a, b) => a.name.localeCompare(b.name);
+        if (state.sort === 'rating') {
+          list.sort((a, b) => {
+            const sa = statsFor(a.id), sc = statsFor(b.id);
+            if (!sa.count && !sc.count) return byName(a, b);
+            if (!sa.count) return 1;
+            if (!sc.count) return -1;
+            return (sc.overall - sa.overall) || (sc.count - sa.count) || byName(a, b);
+          });
+        } else if (state.sort === 'reviews') {
+          list.sort((a, b) => (statsFor(b.id).count - statsFor(a.id).count) || byName(a, b));
+        } else {
+          list.sort(byName);
+        }
+        return list;
+      }
+
+      function teacherCard(t) {
+        const s = statsFor(t.id);
+        const body = s.count
+          ? `<dl class="mt-4 space-y-2.5 text-sm">
+               <div class="flex items-center justify-between gap-3">
+                 <dt class="text-slate-600">Overall</dt>
+                 <dd class="flex items-center gap-2">${stars(s.overall)}<span class="w-8 text-right font-semibold tabular-nums text-ink">${s.overall.toFixed(1)}</span></dd>
+               </div>
+               <div class="flex items-center justify-between gap-3">
+                 <dt class="text-slate-600">Difficulty</dt>
+                 <dd class="flex items-center gap-2">${meter(s.difficulty)}<span class="w-8 text-right font-semibold tabular-nums text-ink">${s.difficulty.toFixed(1)}</span></dd>
+               </div>
+             </dl>`
+          : `<p class="mt-4 text-sm text-slate-600">No reviews yet. Be the first to write one.</p>`;
+        return `<button type="button" data-open-teacher="${esc(t.id)}"
+                  class="flex h-full flex-col rounded-md border border-rule bg-white p-5 text-left transition-colors hover:border-ink">
+                  <h3 class="font-display text-xl font-extrabold leading-snug text-ink">${esc(t.name)}</h3>
+                  <p class="text-sm text-slate-600">${esc(t.department)}</p>
+                  ${body}
+                  <div class="mt-auto w-full pt-4">
+                    <p class="border-t border-rule pt-3 text-sm font-medium text-slate-700">${plural(s.count, 'review', 'reviews')}</p>
+                  </div>
+                </button>`;
+      }
+
+      function renderGrid() {
+        const grid = $('#teacherGrid');
+        const count = $('#resultCount');
+        $('#configBanner').classList.toggle('hidden', IS_CONFIGURED);
+
+        if (!IS_CONFIGURED) {
+          count.textContent = '';
+          grid.innerHTML = messageBox('Add your Supabase keys to get started',
+            'Paste your project URL and anon key at the top of the script tag in this file, then reload the page.');
+          return;
+        }
+        if (!sb) {
+          count.textContent = '';
+          grid.innerHTML = messageBox('The Supabase library did not load',
+            'Check your internet connection and reload the page.');
+          return;
+        }
+        if (state.loading) {
+          count.textContent = 'Loading teachers';
+          grid.innerHTML = Array.from({ length: 6 }, () =>
+            '<div class="h-44 rounded-md border border-rule bg-white motion-safe:animate-pulse"></div>').join('');
+          return;
+        }
+        if (state.loadError) {
+          count.textContent = '';
+          grid.innerHTML = messageBox('Teachers could not be loaded', esc(state.loadError),
+            `<button type="button" data-action="retry" class="${BTN_PRIMARY}">Try again</button>`);
+          return;
+        }
+
+        const list = visibleTeachers();
+        count.textContent = state.teachers.length
+          ? `Showing ${list.length} of ${plural(state.teachers.length, 'teacher', 'teachers')}`
+          : '';
+        if (!list.length) {
+          grid.innerHTML = state.teachers.length
+            ? messageBox('No teachers match your search', 'Try a different name or choose "All departments".')
+            : messageBox('No teachers have been added yet', 'Check back soon.');
+          return;
+        }
+        grid.innerHTML = list.map(teacherCard).join('');
+      }
+
+      // ---------- Teacher modal ----------
+      function reviewMeta(r) {
+        const bits = [];
+        if (r.school_year) bits.push(`Took it in ${esc(r.school_year)}`);
+        if (r.grade) bits.push(`Grade received: ${esc(r.grade)}`);
+        return bits.length
+          ? `<p class="mt-0.5 flex flex-wrap gap-x-4 text-sm text-slate-600">${bits.map((b) => `<span>${b}</span>`).join('')}</p>`
+          : '';
+      }
+
+      function reviewItem(r) {
+        return `<article>
+          <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h4 class="font-semibold text-ink">${esc(r.course_name)}</h4>
+            <time class="text-sm text-slate-600" datetime="${esc(r.created_at)}">${esc(fmtDate(r.created_at))}</time>
+          </div>
+          ${reviewMeta(r)}
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+            <span class="flex items-center gap-2">${stars(r.overall_rating, 'text-base')}<span class="font-semibold text-ink">${Number(r.overall_rating)}/5 overall</span></span>
+            <span class="flex items-center gap-2">${meter(r.difficulty_rating)}<span class="font-semibold text-ink">${Number(r.difficulty_rating)}/5 difficulty</span></span>
+          </div>
+          <p class="mt-3 whitespace-pre-line break-words text-slate-800">${esc(r.comment)}</p>
+        </article>`;
+      }
+
+      function modalStatsHtml(t) {
+        let s;
+        const rows = state.modal && state.modal.reviews;
+        if (rows) {
+          const n = rows.length;
+          s = n
+            ? { count: n, overall: rows.reduce((a, r) => a + r.overall_rating, 0) / n, difficulty: rows.reduce((a, r) => a + r.difficulty_rating, 0) / n }
+            : { count: 0, overall: 0, difficulty: 0 };
+        } else {
+          s = statsFor(t.id);
+        }
+        if (!s.count) return `<p class="text-slate-700">No approved reviews yet.</p>`;
+        return `<dl class="grid gap-4 rounded-md border border-rule bg-white p-4 sm:grid-cols-3">
+          <div><dt class="text-sm text-slate-600">Overall</dt><dd class="mt-1 flex items-center gap-2">${stars(s.overall, 'text-xl')}<span class="font-display text-xl font-extrabold text-ink">${s.overall.toFixed(1)}</span></dd></div>
+          <div><dt class="text-sm text-slate-600">Difficulty</dt><dd class="mt-1 flex items-center gap-2">${meter(s.difficulty)}<span class="font-display text-xl font-extrabold text-ink">${s.difficulty.toFixed(1)}</span></dd><dd class="text-sm text-slate-600">${difficultyWord(s.difficulty)}</dd></div>
+          <div><dt class="text-sm text-slate-600">Approved reviews</dt><dd class="mt-1 font-display text-xl font-extrabold text-ink">${s.count}</dd></div>
+        </dl>`;
+      }
+
+      function renderModalReviews() {
+        const m = state.modal;
+        if (!m) return;
+        $('#modalStats').innerHTML = modalStatsHtml(m.teacher);
+        const box = $('#modalReviews');
+        if (m.error) {
+          box.innerHTML = `<p class="rounded-md border border-margin/40 bg-white p-4 text-margin">${esc(m.error)}</p>`;
+        } else if (!m.reviews) {
+          box.innerHTML = '<div class="h-24 rounded-md border border-rule bg-white motion-safe:animate-pulse"></div>';
+        } else if (!m.reviews.length) {
+          box.innerHTML = '<p class="rounded-md border border-rule bg-white p-4 text-slate-700">Nothing here yet. Your review could be the first one.</p>';
+        } else {
+          box.innerHTML = `<div class="notebook">${m.reviews.map(reviewItem).join('')}</div>`;
+        }
+      }
+
+      function ratingPickerHtml() {
+        const starBtns = [1, 2, 3, 4, 5].map((n) =>
+          `<button type="button" role="radio" aria-checked="false" aria-label="${n} ${n === 1 ? 'star' : 'stars'}" data-picker-value="${n}"
+                   class="text-4xl leading-none text-slate-300 transition-transform hover:scale-110">★</button>`).join('');
+        const diffBtns = [1, 2, 3, 4, 5].map((n) =>
+          `<button type="button" role="radio" aria-checked="false" aria-label="Difficulty ${n} of 5" data-picker-value="${n}"
+                   class="rounded-md border border-slate-300 bg-white py-2 text-sm font-semibold text-slate-700 hover:border-ink">${n}</button>`).join('');
+        return `
+          <fieldset class="mt-5">
+            <legend class="mb-1 text-sm font-semibold text-ink">Overall rating</legend>
+            <div role="radiogroup" aria-label="Overall rating" data-picker="overall" class="flex gap-1">${starBtns}</div>
+          </fieldset>
+          <fieldset class="mt-5">
+            <legend class="mb-1 text-sm font-semibold text-ink">How hard was the class?</legend>
+            <div role="radiogroup" aria-label="Difficulty" data-picker="difficulty" class="grid grid-cols-5 gap-2">${diffBtns}</div>
+            <div class="mt-1 flex justify-between text-xs text-slate-600"><span>1 = Very easy</span><span>5 = Very hard</span></div>
+          </fieldset>`;
+      }
+
+      function modalShell(t) {
+        return `
+        <div id="modalOverlay" class="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 sm:items-center sm:p-4">
+          <div id="modalPanel" role="dialog" aria-modal="true" aria-labelledby="modalTitle"
+               class="max-h-[94vh] w-full overflow-y-auto rounded-t-xl bg-[#f6f8fc] shadow-2xl sm:max-w-2xl sm:rounded-xl">
+            <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-rule bg-white px-5 py-4">
+              <div class="min-w-0">
+                <h2 id="modalTitle" class="font-display text-2xl font-extrabold leading-tight text-ink">${esc(t.name)}</h2>
+                <p class="text-sm text-slate-600">${esc(t.department)}</p>
+              </div>
+              <button type="button" data-close-modal aria-label="Close" class="-mr-2 rounded-md p-2 text-slate-600 hover:bg-slate-100 hover:text-ink">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </div>
+
+            <div class="space-y-8 p-5">
+              <div id="modalStats"></div>
+
+              <section aria-labelledby="reviewsHeading">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 id="reviewsHeading" class="font-display text-xl font-extrabold text-ink">What students say</h3>
+                  <button type="button" data-jump-form class="${BTN_SECONDARY}">Write a review</button>
+                </div>
+                <div id="modalReviews"></div>
+              </section>
+
+              <section id="modalFormSection" aria-labelledby="formHeading">
+                <h3 id="formHeading" class="font-display text-xl font-extrabold text-ink">Write a review</h3>
+                <div class="mt-3 border-l-4 border-bus bg-[#fff8dc] p-3 text-sm text-slate-800">
+                  <strong class="font-semibold">An admin approves every review first.</strong>
+                  Yours will not show up on this page right away.
+                </div>
+                <form id="reviewForm" class="mt-4 rounded-md border border-rule bg-white p-5" novalidate>
+                  <div>
+                    <label for="courseName" class="mb-1 block text-sm font-semibold text-ink">Class you took <span class="font-normal text-slate-600">(required)</span></label>
+                    <input id="courseName" name="course" type="text" maxlength="100" required autocomplete="off" class="${INPUT}" placeholder="Example: Algebra II">
+                  </div>
+                  <div class="mt-5 grid gap-5 sm:grid-cols-2">
+                    <div>
+                      <label for="schoolYear" class="mb-1 block text-sm font-semibold text-ink">School year you took it <span class="font-normal text-slate-600">(required)</span></label>
+                      <select id="schoolYear" name="school_year" required class="${INPUT}">
+                        <option value="">Select a school year</option>
+                        ${SCHOOL_YEARS.map((y) => `<option value="${y}">${y}</option>`).join('')}
+                      </select>
+                    </div>
+                    <div>
+                      <label for="gradeReceived" class="mb-1 block text-sm font-semibold text-ink">Grade you got <span class="font-normal text-slate-600">(optional)</span></label>
+                      <select id="gradeReceived" name="grade" class="${INPUT}">
+                        <option value="">I'd rather not say</option>
+                        ${GRADES.map((g) => `<option value="${g}">${g}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>
+                  ${ratingPickerHtml()}
+                  <div class="mt-5">
+                    <label for="comment" class="mb-1 block text-sm font-semibold text-ink">Your review</label>
+                    <textarea id="comment" name="comment" rows="5" maxlength="2000" required class="${INPUT}" placeholder="What was the class like? How were the tests, homework and grading?"></textarea>
+                    <p class="mt-1 flex justify-between text-xs text-slate-600">
+                      <span>Write about the class and how it was taught. Personal attacks, student names and inappropriate language won't be approved.</span>
+                      <span id="charCount" class="ml-3 shrink-0 tabular-nums">0 / 2000</span>
+                    </p>
+                  </div>
+                  <div style="position:absolute;left:-9999px;" aria-hidden="true">
+                    <label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+                  </div>
+                  <p id="reviewError" role="alert" class="mt-4 hidden rounded-md border border-margin/40 bg-white p-3 text-sm font-medium text-margin"></p>
+                  <div class="mt-5 flex flex-wrap items-center gap-3">
+                    <button id="reviewSubmit" type="submit" class="${BTN_PRIMARY}">Submit review</button>
+                    <span class="text-sm text-slate-600">Reviews are anonymous.</span>
+                  </div>
+                </form>
+              </section>
+            </div>
+          </div>
+        </div>`;
+      }
+
+      function openModal(teacherId) {
+        const t = state.teachers.find((x) => x.id === teacherId);
+        if (!t) return;
+        lastFocus = document.activeElement;
+        state.modal = { teacher: t, reviews: null, error: null, form: { overall: 0, difficulty: 0 } };
+        $('#modalRoot').innerHTML = modalShell(t);
+        document.body.classList.add('overflow-hidden');
+        renderModalReviews();
+        const closeBtn = $('[data-close-modal]', $('#modalRoot'));
+        if (closeBtn) closeBtn.focus();
+        loadModalReviews(t.id);
+      }
+
+      function closeModal() {
+        $('#modalRoot').innerHTML = '';
+        state.modal = null;
+        document.body.classList.remove('overflow-hidden');
+        if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+      }
+
+      async function loadModalReviews(teacherId) {
+        try {
+          const rows = await fetchAll(() =>
+            sb.from('reviews')
+              .select('id, course_name, school_year, grade, overall_rating, difficulty_rating, comment, created_at')
+              .eq('teacher_id', teacherId)
+              .eq('status', 'approved')
+              .order('created_at', { ascending: false })
+              .order('id'));
+          if (!state.modal || state.modal.teacher.id !== teacherId) return;
+          state.modal.reviews = rows;
+          // Keep the card ratings in sync with what was just loaded.
+          state.stats.set(teacherId, {
+            count: rows.length,
+            overall: rows.reduce((a, r) => a + r.overall_rating, 0),
+            difficulty: rows.reduce((a, r) => a + r.difficulty_rating, 0)
+          });
+          renderGrid();
+        } catch (err) {
+          if (!state.modal || state.modal.teacher.id !== teacherId) return;
+          state.modal.error = 'Reviews could not be loaded. Check your connection and try again.';
+        }
+        renderModalReviews();
+      }
+
+      function setPicker(name, value) {
+        if (!state.modal) return;
+        state.modal.form[name] = value;
+        const group = $(`[data-picker="${name}"]`);
+        if (!group) return;
+        $$('button', group).forEach((b) => {
+          const v = Number(b.dataset.pickerValue);
+          b.setAttribute('aria-checked', String(v === value));
+          if (name === 'overall') {
+            b.classList.toggle('text-bus', v <= value);
+            b.classList.toggle('text-slate-300', v > value);
+          } else {
+            const on = v === value;
+            b.classList.toggle('bg-ink', on);
+            b.classList.toggle('text-white', on);
+            b.classList.toggle('border-ink', on);
+            b.classList.toggle('bg-white', !on);
+            b.classList.toggle('text-slate-700', !on);
+            b.classList.toggle('border-slate-300', !on);
+          }
+        });
+      }
+
+      function lastSubmitRecent() {
+        try { return Date.now() - Number(localStorage.getItem('rmt_last_review') || 0) < COOLDOWN_MS; }
+        catch (_) { return false; }
+      }
+      function markSubmitted() {
+        try { localStorage.setItem('rmt_last_review', String(Date.now())); } catch (_) { /* storage may be blocked */ }
+      }
+
+      function showSubmitted() {
+        const sec = $('#modalFormSection');
+        if (!sec) return;
+        sec.innerHTML = `<div class="rounded-md border border-rule bg-white p-5">
+            <h3 class="font-display text-xl font-extrabold text-ink">Review submitted</h3>
+            <p class="mt-1 text-slate-700">An admin will read it first. It will appear on this page once it's approved.</p>
+            <button type="button" data-close-modal class="${BTN_SECONDARY} mt-4">Close</button>
+          </div>`;
+      }
+
+      async function submitReview(form) {
+        const m = state.modal;
+        if (!m || !sb) return;
+        const errEl = $('#reviewError');
+        const fail = (msg) => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
+        errEl.classList.add('hidden');
+
+        const fd = new FormData(form);
+        const course = String(fd.get('course') || '').trim();
+        const year = String(fd.get('school_year') || '');
+        const grade = String(fd.get('grade') || '');
+        const comment = String(fd.get('comment') || '').trim();
+        const { overall, difficulty } = m.form;
+
+        if (course.length < 2) return fail('Enter the name of the class you took.');
+        if (!SCHOOL_YEARS.includes(year)) return fail('Choose the school year you took the class.');
+        if (grade && !GRADES.includes(grade)) return fail('Choose a grade from the list, or leave it blank.');
+        if (!overall) return fail('Choose an overall rating from 1 to 5 stars.');
+        if (!difficulty) return fail('Choose how difficult the class was, from 1 to 5.');
+        if (comment.length < 10) return fail('Write at least 10 characters in your review.');
+        if (fd.get('website')) { showSubmitted(); return; }          // spam bots fill the hidden field
+        if (lastSubmitRecent()) return fail('You just submitted a review. Wait a moment before sending another.');
+
+        const btn = $('#reviewSubmit');
+        btn.disabled = true;
+        btn.textContent = 'Submitting';
+
+        // No .select() here on purpose: visitors can insert pending reviews but cannot read them back.
+        const { error } = await sb.from('reviews').insert({
+          teacher_id: m.teacher.id,
+          course_name: course,
+          school_year: year,
+          grade: grade || null,
+          overall_rating: overall,
+          difficulty_rating: difficulty,
+          comment: comment,
+          status: 'pending'
+        });
+
+        if (error) {
+          btn.disabled = false;
+          btn.textContent = 'Submit review';
+          if (/too many reviews/i.test(error.message || '')) {
+            return fail('A lot of reviews were just sent in for this teacher. Please try again in a little while.');
+          }
+          return fail('Your review could not be submitted. Check your connection and try again.');
+        }
+        markSubmitted();
+        showSubmitted();
+      }
+
+      // ---------- Events ----------
+      document.addEventListener('click', (e) => {
+        const t = e.target;
+
+        const card = t.closest('[data-open-teacher]');
+        if (card) { openModal(card.dataset.openTeacher); return; }
+
+        if (t.closest('[data-close-modal]') || t.id === 'modalOverlay') { closeModal(); return; }
+
+        if (t.closest('[data-jump-form]')) {
+          const sec = $('#modalFormSection');
+          if (sec) {
+            sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const c = $('#courseName');
+            if (c) c.focus({ preventScroll: true });
+          }
+          return;
+        }
+
+        const pick = t.closest('[data-picker-value]');
+        if (pick) {
+          const name = pick.closest('[data-picker]').dataset.picker;
+          setPicker(name, Number(pick.dataset.pickerValue));
+          return;
+        }
+
+        if (t.closest('[data-action="retry"]')) loadData();
+      });
+
+      document.addEventListener('submit', (e) => {
+        if (e.target.id === 'reviewForm') { e.preventDefault(); submitReview(e.target); }
+      });
+
+      document.addEventListener('input', (e) => {
+        if (e.target.id === 'comment') {
+          const c = $('#charCount');
+          if (c) c.textContent = `${e.target.value.length} / 2000`;
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (!state.modal) return;
+        if (e.key === 'Escape') { closeModal(); return; }
+        if (e.key === 'Tab') {            // keep keyboard focus inside the open dialog
+          const panel = $('#modalPanel');
+          if (!panel) return;
+          const items = $$('a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), select:not([disabled])', panel);
+          if (!items.length) return;
+          const first = items[0], last = items[items.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+          else if (!panel.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+        }
+      });
+
+      $('#searchInput').addEventListener('input', (e) => { state.search = e.target.value; renderGrid(); });
+      $('#deptFilter').addEventListener('change', (e) => { state.dept = e.target.value; renderGrid(); });
+      $('#sortSelect').addEventListener('change', (e) => { state.sort = e.target.value; renderGrid(); });
+
+      // ---------- Start ----------
+      renderGrid();
+      loadData();
+    })();
+  </script>
+</body>
+</html>
